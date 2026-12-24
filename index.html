@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Árvore de Natal luminosa</title>
+<meta name="claude:search" content="Árvore de Natal animada feita de luzes. Bolas vermelhas, verdes, douradas e creme sobem em espiral até uma estrela dourada brilhante, sobre um céu noturno azul-escuro com neve leve.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
+<style>
+/* ===== CSS ===== */
+:root{
+  color-scheme:dark;
+  --creme:#F7EBDD;
+  --noite:#2B2D42;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  overflow:hidden;
+  background:#0e0f1b radial-gradient(ellipse 75% 65% at 50% 48%,var(--noite),#0e0f1b) no-repeat;
+  color:var(--creme);
+}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+h1{
+  position:fixed;left:0;right:0;bottom:max(2.5vh,14px);margin:0;
+  text-align:center;text-transform:uppercase;white-space:nowrap;letter-spacing:-.04em;
+  font:400 min(8vh,11.5vw,76px)/.9 "Archivo Black","Arial Black",Impact,sans-serif;
+  color:#FFC21F;text-shadow:0 0 6px rgba(255,224,138,.45),0 0 28px rgba(242,193,78,.55);
+}
+</style>
+</head>
+<body>
+
+<!-- ===== HTML ===== -->
+<canvas id="arvore" role="img" aria-label="Árvore de Natal feita de luzes que sobem em espiral até uma estrela dourada"></canvas>
+<h1>Feliz Natal</h1>
+
+<script>
+/* ===== JS ===== */
+{
+// ---------- Ajustes: mude aqui ----------
+const CORES   = ['#F5001D', '#00B84A', '#FFB800', '#FFE9C4']; // vermelho, verde, dourado, creme
+const BRILHOS = ['#ff3047', '#1fee74', '#ffd21f', '#fff8ea']; // centro aceso de cada cor
+const VOLTAS  = 5;     // voltas que a espiral dá até o topo
+const SUBIDA  = 26;    // segundos que uma bola leva da base ao topo
+const GIRO    = 0.12;  // velocidade com que a árvore gira
+const BOLAS   = 78;    // bolas grandes
+const LUZES   = 230;   // luzinhas pequenas
+const FLOCOS  = 60;    // flocos de neve
+
+const canvas = document.getElementById('arvore');
+const ctx = canvas.getContext('2d');
+const parado = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TAU = Math.PI * 2;
+let W, H, topo, altura, raio, estrela;
+
+// Ajusta o desenho ao tamanho da tela
+function medir() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  altura  = Math.min(H * 0.6, W * 1.25);
+  raio    = altura * 0.36;
+  estrela = altura * 0.085;
+  topo    = (H - altura) / 2 + H * 0.025;
+}
+
+// Desenha cada luz uma única vez; depois só "carimbamos" a imagem pronta
+const luzes = CORES.map((cor, i) => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const halo = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  halo.addColorStop(0, cor + 'ff');
+  halo.addColorStop(0.4, cor + 'cc');
+  halo.addColorStop(0.65, cor + '4d');
+  halo.addColorStop(1, cor + '00');
+  g.fillStyle = halo; g.fillRect(0, 0, 128, 128);
+  const bola = g.createRadialGradient(56, 54, 0, 64, 64, 27);
+  bola.addColorStop(0, '#ffffff');
+  bola.addColorStop(0.22, BRILHOS[i]);
+  bola.addColorStop(0.9, cor);
+  bola.addColorStop(1, cor + '00');
+  g.fillStyle = bola; g.beginPath(); g.arc(64, 64, 27, 0, TAU); g.fill();
+  return c;
+});
+
+// pos = lugar no caminho (0 = base, 1 = topo); fio = qual das espirais
+const pontos = [];
+for (let i = 0; i < BOLAS; i++)
+  pontos.push({ pos: i / BOLAS, fio: 0, cor: i % 4, tam: 0.062, pisca: i * 1.7 });
+for (let i = 0; i < LUZES; i++)
+  pontos.push({ pos: i / LUZES, fio: 1 + i % 2, cor: i % 5 ? 2 : 3, tam: 0.022, pisca: i * 2.3 });
+
+const neve = Array.from({ length: FLOCOS }, () => ({
+  x: Math.random(), y: Math.random(), r: 0.6 + Math.random() * 1.4, v: 0.015 + Math.random() * 0.03
+}));
+
+// Calcula onde a bola está na espiral, em 3D
+function lugar(p, t) {
+  const caminho = (p.pos + t / SUBIDA) % 1;           // sobe e recomeça na base
+  const sobe = 1 - Math.sqrt(1 - caminho);            // mantém o espaço igual entre as bolas
+  const angulo = sobe * VOLTAS * TAU + p.fio * TAU / 3 + t * GIRO * TAU;
+  const r = raio * (1 - sobe);                        // cone: fecha perto do topo
+  const frente = Math.sin(angulo);                    // 1 = na frente, -1 = atrás
+  return {
+    p, frente,
+    x: W / 2 + Math.cos(angulo) * r,
+    y: topo + altura * (1 - sobe) + frente * r * 0.2,
+    some: Math.min(1, caminho / 0.03, (1 - caminho) / 0.004) // aparece e some suavemente
+  };
+}
+
+function desenharEstrela(t) {
+  const x = W / 2, y = topo - estrela * 0.75;
+  const pulso = 1 + Math.sin(t * 2) * 0.08;
+
+  // brilho em volta
+  ctx.globalCompositeOperation = 'lighter';
+  const R = estrela * 3.6 * pulso;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, R);
+  g.addColorStop(0, 'rgba(255,214,102,.85)');
+  g.addColorStop(0.25, 'rgba(242,193,78,.34)');
+  g.addColorStop(0.55, 'rgba(242,193,78,.09)');
+  g.addColorStop(1, 'rgba(242,193,78,0)');
+  ctx.fillStyle = g; ctx.fillRect(x - R, y - R, R * 2, R * 2);
+
+  // raios finos de luz
+  ctx.fillStyle = 'rgba(255,232,160,.5)';
+  for (let i = 0; i < 8; i++) {
+    const a = i * TAU / 8 + t * 0.15, c = estrela * (i % 2 ? 1.9 : 2.7) * pulso, l = estrela * 0.07;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * c, y + Math.sin(a) * c);
+    ctx.lineTo(x - Math.sin(a) * l, y + Math.cos(a) * l);
+    ctx.lineTo(x + Math.sin(a) * l, y - Math.cos(a) * l);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  // estrela lapidada: 10 faces, alternando ouro claro e ouro escuro
+  const vertice = i => {
+    const a = -Math.PI / 2 + i * TAU / 10, r = estrela * (i % 2 ? 0.45 : 1.08);
+    return [x + Math.cos(a) * r, y + Math.sin(a) * r];
+  };
+  for (let i = 0; i < 10; i++) {
+    ctx.fillStyle = ctx.strokeStyle = i % 2 ? '#fff0a8' : '#F2B32E';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(...vertice(i)); ctx.lineTo(...vertice(i + 1));
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+}
+
+function desenhar(t) {
+  ctx.clearRect(0, 0, W, H);
+
+  // neve
+  ctx.fillStyle = '#F7EBDD'; ctx.globalAlpha = 0.45;
+  for (const n of neve) {
+    const y = (n.y + t * n.v) % 1, x = n.x + Math.sin(t * 0.4 + n.y * 20) * 0.01;
+    ctx.beginPath(); ctx.arc(x * W, y * H, n.r, 0, TAU); ctx.fill();
+  }
+
+  // luzes: as de trás primeiro, menores e mais apagadas
+  const lista = pontos.map(p => lugar(p, t)).sort((a, b) => a.frente - b.frente);
+  for (const { p, frente, x, y, some } of lista) {
+    const perto = (frente + 1) / 2;
+    const pisca = 0.96 + 0.04 * Math.sin(t * 2.5 + p.pisca);
+    const s = altura * p.tam * 1.25 * (0.65 + perto * 0.45);
+    ctx.globalAlpha = Math.max(0, some) * Math.min(1, 0.7 + perto * 0.6) * pisca;
+    ctx.drawImage(luzes[p.cor], x - s / 2, y - s / 2, s, s);
+  }
+  ctx.globalAlpha = 1;
+  desenharEstrela(t);
+}
+
+function animar(ms) {
+  desenhar(ms / 1000);
+  requestAnimationFrame(animar);
+}
+
+medir();
+addEventListener('resize', () => { medir(); if (parado) desenhar(0); });
+if (parado) desenhar(0); else requestAnimationFrame(animar);
+}
+</script>
+</body>
+</html>
